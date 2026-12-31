@@ -1,7 +1,9 @@
 # Image Classification Project (DATA 5100-01) - Garbage Classification Using Deep Learning: A Comparative Analysis of Class Imbalance Mitigation Strategies
 
 ## Project Overview
-This project develops an automated garbage classification system using deep learning to accurately categorize garbage materials into six distinct categories: **paper, glass, plastic, metal, cardboard, and trash**. Using transfer learning with ResNet34 on 2,527 waste images, we systematically tested four different approaches to address severe class imbalance (trash class represents only 5.4% of the dataset). Our analysis reveals that conservative data augmentation (10° rotation, 1.1x zoom, ±20% brightness/contrast) outperforms aggressive augmentation strategies, achieving 94.0% validation accuracy with perfect trash detection (100% recall). Critically, combining oversampling with weighted loss creates a "double-weighting" problem that degrades performance by 4.1 percentage points, while weighted loss alone catastrophically fails on minority class detection (70.4% trash recall). These findings validate that simpler, realistic augmentation parameters aligned with actual sorting facility conditions produce superior results for production deployment.
+This project develops an automated garbage classification system using deep learning to accurately categorize garbage materials into six distinct categories: **paper, glass, plastic, metal, cardboard, and trash**. Using transfer learning with ResNet34 on 2,527 waste images, we compared several ways to handle class imbalance (trash is only 5.4% of the dataset). On a clean validation split, the best setup was oversampling with conservative augmentation (10° rotation, 1.1x zoom, ±20% brightness/contrast). It averaged **90.8% accuracy** over three training runs (range 90.1% to 91.3%) and found 77% of the trash photos. This is a course project on one public dataset, not a system tested in a sorting facility.
+
+> **Correction (December 2026).** An earlier version of this page reported 94.0% accuracy and 100% trash recall. Those numbers were too high. The trash photos were repeated *before* the training/validation split, so copies of the same photo landed on both sides. When we recreated that split, every trash photo in the validation set (101 of 101) also had a copy in the training set. We now split first and repeat trash photos in the training part only. All results below come from that corrected run: [script](code/rerun_clean_split.py), [results per run](reports/clean_split_results.csv).
 
 ## Data
 ### Data sourced from Kaggle:
@@ -29,7 +31,7 @@ data/Garbage_classification/
 - Imbalance ratio: 4.3:1 (majority:minority)
 
 **REPRODUCIBILITY NOTE:** 
-- We use Git LFS (.gitattributes files) in both the data/ and saved_classification_models/ folders to efficiently store large files on GitHub. The image dataset (2,527 images) and trained model files (4 models, ~83 MB each) are tracked with LFS, ensuring exact dataset and model versions are preserved for reproducible results while keeping repository clones fast. The saved models allow anyone to reproduce the exact performance metrics (94.0% accuracy, confusion matrices, etc.) reported in our analysis without retraining.
+- We use Git LFS (.gitattributes files) in both the data/ and saved_classification_models/ folders to efficiently store large files on GitHub. The image dataset (2,527 images) and trained model files (4 models, ~83 MB each) are tracked with LFS, ensuring exact dataset and model versions are preserved for reproducible results while keeping repository clones fast. The four saved models come from the original runs, before the correction above. They go with the old charts in the notebook, not with the corrected results on this page.
 
 - **Important:** Since `get_image_files(path)` recursively finds ALL images under the specified path, any images placed inside `data/` risk being included in training. For reproducible workflows, external test images should be stored OUTSIDE the `data/` directory (e.g., in a separate `external_testing/` folder at the project root) to guarantee they are never seen during model training.
 
@@ -52,7 +54,7 @@ This project requires the following Python packages:
 All dependencies are listed in `requirements.txt`. Run `pip install -r "requirements.txt"` to install libraries.
 
 ## Analysis
-The complete data preparation, model training, evaluation, and comparative analysis are documented in [image_classification.ipynb](https://github.com/dcnguyen060899/SU_data_5100-01_image_classification/blob/main/code/image_classification.ipynb), located in the code folder.
+The complete data preparation, model training, evaluation, and comparative analysis are documented in [image_classification.ipynb](https://github.com/dcnguyen060899/SU_data_5100-01_image_classification/blob/main/code/image_classification.ipynb), located in the code folder. Its charts and training logs are from the original runs and are labeled that way. The corrected comparison is in [rerun_clean_split.py](code/rerun_clean_split.py).
 
 ### Our workflow summary:
 
@@ -60,114 +62,91 @@ The complete data preparation, model training, evaluation, and comparative analy
    - Implemented transfer learning with ResNet34 using ImageNet pre-trained weights
    - Applied basic data augmentation (resize to 224×224, vertical flipping, normalization)
    - Trained for 1 epoch to establish baseline performance
-   - Achieved 84.7% accuracy despite class imbalance, demonstrating transfer learning effectiveness
+   - **Result:** 82.4% accuracy, 55% trash recall
 
 2. **Class Imbalance Investigation**
    - Analyzed confusion matrix to identify misclassification patterns between similar classes
    - Identified minority class (trash) underperformance due to limited training samples
-   - Designed four experimental approaches to mitigate class imbalance effects
-   - Established evaluation criteria: overall accuracy, trash recall (critical requirement), and per-class performance
+   - Designed four experimental approaches to reduce the effect of class imbalance
+   - Compared them on overall accuracy, trash recall, and per-class performance
 
 3. **Approach 1: Oversampling + Aggressive Augmentation**
-   - Duplicated minority class images to balance dataset (594 images per class)
+   - Repeated each trash photo 4 times in the training set. The other classes were not repeated, because each is already more than half the size of the largest class
    - Applied aggressive augmentation: 30° rotation, 1.5x zoom, ±40% brightness/contrast
-   - Trained for 5 epochs with balanced dataset
-   - **Result:** 93.5% accuracy, 100% trash recall
+   - Trained for 5 epochs
+   - **Result:** 88.6% accuracy, 79% trash recall
 
-4. **Approach 2: Oversampling + Conservative Augmentation** [WINNER]
-   - Same oversampling strategy as Approach 1
-   - Applied conservative augmentation aligned with real-world sorting facilities: 10° rotation, 1.1x zoom, ±20% brightness/contrast
-   - Rationale: Conveyor belt items rarely rotate beyond 15°, industrial lighting is controlled
-   - **Result:** 94.0% accuracy (BEST), 100% trash recall, +7.4% plastic accuracy improvement
+4. **Approach 2: Oversampling + Conservative Augmentation** (best accuracy)
+   - Same oversampling as Approach 1
+   - Applied conservative augmentation: 10° rotation, 1.1x zoom, ±20% brightness/contrast
+   - Rationale: we assumed items on a conveyor belt rotate little and the lighting is controlled
+   - **Result:** 90.8% accuracy, 77% trash recall
 
 5. **Approach 3: Weighted Cross-Entropy Loss Only**
-   - Used original unbalanced dataset (no oversampling)
-   - Assigned inverse-frequency weights to loss function (trash weight: 18.4x, paper weight: 4.3x)
-   - Applied aggressive augmentation for consistency
-   - **Result:** 89.9% accuracy, 70.4% trash recall (CATASTROPHIC - 8 out of 27 trash items missed)
+   - No oversampling
+   - Weighted the loss by inverse class frequency (trash weight: 18.4, paper weight: 4.3)
+   - Applied aggressive augmentation
+   - **Result:** 88.3% accuracy, 83% trash recall (highest of the setups we tried)
 
 6. **Approach 4: Both Oversampling + Weighted Loss Combined**
-   - Combined oversampling (4.3x frequency increase) with weighted loss (18.4x penalty increase)
-   - Created "double-weighting" problem: 4.3 × 18.4 ≈ 79x total emphasis on minority classes
-   - **Result:** 89.9% accuracy (same as Approach 3), severe overfitting to minority classes
+   - Each trash photo counts about 17 times as much as a paper photo (4 repeats × a weight ratio of 4.3)
+   - **Result:** 87.6% accuracy, 82% trash recall
 
-7. **External Image Testing**
-   - Tested best model (conservative augmentation) on real-world image taken at home
-   - Uploaded image of Amazon delivery cardboard boxes with complex background
-   - **Result:** 99.9% confidence cardboard classification, validating real-world generalization
+7. **External Image Check**
+   - Ran the original conservative model on two photos taken at home: a plastic bottle and a cardboard box
+   - It labeled both correctly. Two photos are a demonstration, not evidence that the model works in new settings
 
 8. **Model Comparison and Selection**
-   - Compared all four approaches using confusion matrices and top-loss analysis
-   - Evaluated validation set performance (587 samples for approaches 1, 2, 4; 505 for approach 3)
-   - Selected conservative augmentation model based on highest accuracy, perfect trash recall, and real-world alignment
+   - Scored every approach on the same 505 validation photos, with three training runs each (seeds 0, 1, 2)
+   - Added one control in the corrected run: conservative augmentation with no oversampling and no loss weights
 
 ## Results
-The complete findings and recommendations from this analysis are documented in sections 7.1, 7.2, and 9 of [image_classification.ipynb](https://github.com/dcnguyen060899/SU_data_5100-01_image_classification/blob/main/code/image_classification.ipynb). The analysis provides a comprehensive comparison of class imbalance mitigation strategies with detailed performance metrics and deployment recommendations.
+Accuracy is the mean of three training runs, with the lowest and highest run in parentheses. Trash recall is pooled over the three runs (28 trash photos per run, 84 in total).
+
+| Setup | Accuracy | Trash recall | Plastic | Cardboard |
+|-------|----------|--------------|---------|-----------|
+| **Oversampling + conservative augmentation** | **90.8%** (90.1–91.3) | 77% (65/84) | 90.8% | 92.8% |
+| Conservative augmentation only (control) | 89.6% (89.3–89.9) | 73% (61/84) | 90.4% | 92.0% |
+| Oversampling + aggressive augmentation | 88.6% (87.5–89.3) | 79% (66/84) | 86.2% | 90.9% |
+| Weighted loss + aggressive augmentation | 88.3% (87.9–88.9) | **83%** (70/84) | 87.9% | 89.8% |
+| Oversampling + weighted loss + aggressive augmentation | 87.6% (86.1–88.9) | 82% (69/84) | 84.0% | 89.8% |
+| Baseline, 1 epoch | 82.4% (81.6–83.0) | 55% (46/84) | 79.1% | 87.5% |
+
+With 505 validation photos, any single accuracy here carries about ±2.5 percentage points of sampling error (95%).
 
 ## Main Findings:
 
-1. **Conservative Augmentation Outperforms Aggressive Augmentation:**
-   - Conservative: 94.0% accuracy, 6.0% error rate (BEST)
-   - Aggressive: 93.5% accuracy, 6.5% error rate
-   - Conservative achieved major improvements in challenging classes:
-     - Plastic: 93.6% vs 86.2% (+7.4% improvement)
-     - Cardboard: 94.1% vs 91.8% (+2.3% improvement)
-   - Both achieved perfect trash detection (100% recall - critical requirement)
+1. **Conservative augmentation did better than aggressive augmentation.**
+   - With the same oversampling, it was ahead in all three runs, by 2.2 points on average (6 to 18 more photos correct out of 505)
 
-2. **Why Conservative Parameters Won:**
-   - Aggressive rotation (30°) and zoom (1.5x) distort geometric features of plastic bottles and cardboard boxes
-   - Conservative parameters (10° rotation, 1.1x zoom) preserve visual features while providing sufficient augmentation variety
-   - Conservative augmentation aligns with real-world sorting facility conditions (controlled lighting, minimal item rotation on conveyor belts)
-   - Training speed: Conservative is 10% faster due to simpler transformations
+2. **Oversampling the trash class helped a little.**
+   - Compared with conservative augmentation alone, it was ahead in all three runs, by 1.2 points on average (4 to 8 photos)
 
-3. **Double-Weighting Problem Confirmed:**
-   - Combining oversampling + weighted loss causes minority classes to receive 80x more emphasis than appropriate
-   - Calculation: 4.3x frequency (oversampling) × 18.4x penalty (weighted loss) = ~80x total emphasis
-   - This is multiplicative, not additive, because learning pressure = (frequency) × (penalty per occurrence)
-   - Result: Both approaches (weighted-only and combined) achieved identical poor performance (89.9% accuracy)
-   - Paper class accuracy dropped from 95.8% to 87.4% due to over-emphasis on minority classes
+3. **Weighted loss did not fail on trash.**
+   - The earlier version said it did (70% recall against 100% for the oversampling approaches). That comparison was unfair, because only the oversampling approaches had seen copies of their validation trash photos
+   - On the clean split, weighted loss found the most trash (83%), with lower overall accuracy than the best setup
 
-4. **Weighted Loss Alone Fails Critically:**
-   - Without oversampling, weighted loss achieved only 70.4% trash recall (19/27 detected)
-   - Missing 8 out of 27 trash items represents 30% contamination rate - unacceptable for recycling operations
-   - Demonstrates that penalty-based approaches alone cannot compensate for severe class imbalance
-   - Oversampling is essential to provide sufficient training examples for minority classes
+4. **Combining oversampling and weighted loss brought no clear gain.**
+   - It averaged slightly lower accuracy than either method alone, but the differences are about one point and vary between runs
 
-5. **Model Performance Summary:**
-
-| Approach | Accuracy | Error Rate | Trash Recall | Plastic Acc | Cardboard Acc | Validation Set |
-|----------|----------|------------|--------------|-------------|---------------|----------------|
-| Conservative Aug | **94.0%** | **6.0%** | **100%** | **93.6%** | **94.1%** | 587 samples |
-| Aggressive Aug | 93.5% | 6.5% | 100% | 86.2% | 91.8% | 587 samples |
-| Weighted Loss Only | 89.9% | 10.1% | 70.4% | 86.3% | 92.2% | 505 samples |
-| Both Combined | 89.9% | 10.1% | 100% | 85.1% | 88.2% | 587 samples |
-
-6. **External Image Validation:**
-   - Real-world cardboard box image (Amazon delivery boxes) classified with 99.9% confidence
-   - Model successfully handled complex scene with multiple overlapping objects, home lighting, and background elements
-   - Validates that conservative augmentation parameters generalize well to real-world deployment conditions
+5. **Trash is still the hardest class.**
+   - The best setup misses about 1 in 4 trash photos. With 28 trash photos per run, one photo moves recall by 3.6 points, so small differences in trash recall are not meaningful
 
 ## Study Limitations
 - Data from a single Kaggle dataset, limiting diversity of waste item appearances and backgrounds
 - Only six waste categories; real-world facilities may require additional classes (e-waste, organic, hazardous)
 - Training data from 2,527 images may not capture all visual variations in real sorting facilities
-- Model tested on single external image; comprehensive real-world validation requires larger external test set
+- Only two outside photos were tried; a real check needs a larger external test set
 - Class imbalance mitigation focused on oversampling and weighted loss; other techniques (SMOTE, focal loss) not explored
-- Validation set size differences between approaches (505 vs 587 samples) complicate direct comparison
+- There is no separate test set. The best setup was chosen on the same 505 validation photos it is scored on, so its accuracy may be slightly optimistic
+- We confirmed that no identical image file appears in both training and validation. We did not check for near-duplicates, such as two photos of the same object
+- Three training runs per setup show some of the run-to-run variation, but all use one training/validation split
 - No temporal analysis; model performance on images from different time periods or geographic locations unknown
 
-## Deployment Recommendation
-**Deploy Approach 2 (Conservative Augmentation Model)** for pilot testing in recycling facility.
+## Recommendation
+Among the setups we tried, oversampling with conservative augmentation is the best starting point for overall accuracy. If missing trash is the costly mistake, weighted loss is worth testing further. Neither is ready for use in a facility. The next step would be a larger test set of photos from real sorting conditions.
 
-**Model Specifications:**
-- Architecture: ResNet34 with ImageNet pre-trained weights
-- Augmentation: rotate ±10°, zoom 1.1x, brightness/contrast ±20%
-- Performance: 94.0% accuracy, 100% trash recall, <100ms inference on GPU
-
-**Expected Business Impact:**
-- 94% accuracy vs. 80-85% human baseline
-- Zero trash contamination (100% recall)
-- 60% labor cost reduction through automation
+The [course presentation report](reports/SU_DATA_5100_Presentation_Communication_Report.pdf) was submitted before this correction and still shows the original numbers.
 
 ## Author
 **Duy Nguyen**
